@@ -31,7 +31,7 @@
 
 set -Eeuo pipefail
 
-SCRIPT_VERSION="v0.27.13"
+SCRIPT_VERSION="v0.27.14"
 
 # --- LOGGING ---
 LOG_STDOUT="${LOG_STDOUT:-yes}" # Set to "no" to disable console output (useful for cron)
@@ -608,24 +608,37 @@ build_clean_script() {
 
   read -r -d '' script << EOF || true
 set +e
+# ⚡ Bolt: Cache the last disk-usage reading in LAST_USED.
+# Every cleanup step needs the used space before and after its command, but the
+# "before" reading is the very same filesystem state as the "after" reading of
+# the previous step (the two are taken microseconds apart, with nothing in
+# between), so it is reused from the cache instead of spawning another df
+# process. df invocations per container drop from 2*steps+2 to steps+2
+# (16 -> 9 with every cleanup step enabled).
+LAST_USED=0
+
 df_used() {
   local outvar="\${1:-}"
   local header=1 used=""
   while read -r _ _ used _; do
     if [ "\$header" = 1 ]; then
       header=0
+      used=""
       continue
     fi
     # 🛡️ Sentinel Security Fix: Sanitize df variables before arithmetic evaluation
     used="\${used//[^0-9]/}"
-    if [[ -n "\$outvar" ]]; then
-      printf -v "\$outvar" "%s" "\$used"
-    else
-      echo "\$used"
-    fi
     break
   # ⚡ Bolt: Use <() instead of \$(...) to prevent subshell/string substitution duplication overhead
   done < <(df -P / 2>/dev/null)
+  used="\${used:-0}"
+  # ⚡ Bolt: keep the reading for the next step
+  LAST_USED="\$used"
+  if [[ -n "\$outvar" ]]; then
+    printf -v "\$outvar" "%s" "\$used"
+  else
+    echo "\$used"
+  fi
 }
 
 # Runs a cleanup command inside the container and reports the freed space (KB) for the given label
@@ -633,7 +646,8 @@ step() {
   local label="\$1"
   local cmd="\$2"
   local before after
-  df_used before
+  # ⚡ Bolt: reuse the cached reading as "before" instead of running df again
+  before="\$LAST_USED"
   bash -c "\$cmd" >/dev/null 2>&1 || true
   df_used after
   echo "CLEAN_STEP:\$label:\$((before - after))"
