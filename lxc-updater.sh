@@ -1118,8 +1118,9 @@ Usage: lxc-updater.sh [OPTIONS]
 Full LXC auto-updater with Telegram (and optional Gotify) notifications.
 
 Options:
-  --update     Update all scripts from GitHub to the latest release, then run.
-  --help, -h   Show this help message and exit.
+  --update       Update all scripts from GitHub to the latest release, then run.
+  --help, -h     Show this help message and exit.
+  --version, -V  Show script version and exit.
 
 Description:
   Scans the Proxmox host for pending updates (report only) and executes
@@ -1134,6 +1135,12 @@ Configuration:
 
 See README.md for full documentation.
 EOF
+  exit 0
+fi
+
+# Handle --version / -V flag: show version and exit (accessible without root)
+if [[ "${1:-}" == "--version" || "${1:-}" == "-V" ]]; then
+  echo "${SCRIPT_VERSION}"
   exit 0
 fi
 

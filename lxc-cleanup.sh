@@ -1103,8 +1103,9 @@ Usage: lxc-cleanup.sh [OPTIONS]
 LXC space cleaner with Telegram (and optional Gotify) notifications.
 
 Options:
-  --update     Update all scripts from GitHub to the latest release, then run.
-  --help, -h   Show this help message and exit.
+  --update       Update all scripts from GitHub to the latest release, then run.
+  --help, -h     Show this help message and exit.
+  --version, -V  Show script version and exit.
 
 Description:
   Runs a generic disk-space cleanup inside all running LXC containers
@@ -1118,6 +1119,12 @@ Configuration:
 
 See README.md for full documentation.
 EOF
+  exit 0
+fi
+
+# Handle --version / -V flag: show version and exit (accessible without root)
+if [[ "${1:-}" == "--version" || "${1:-}" == "-V" ]]; then
+  echo "${SCRIPT_VERSION}"
   exit 0
 fi
 

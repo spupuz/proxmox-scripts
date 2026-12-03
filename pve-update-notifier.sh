@@ -570,8 +570,9 @@ Usage: pve-update-notifier.sh [OPTIONS]
 Proxmox host & LXC update notifier (check-only, no upgrades installed).
 
 Options:
-  --update     Update all scripts from GitHub to the latest release, then run.
-  --help, -h   Show this help message and exit.
+  --update       Update all scripts from GitHub to the latest release, then run.
+  --help, -h     Show this help message and exit.
+  --version, -V  Show script version and exit.
 
 Description:
   Checks the Proxmox host and all running LXC containers for pending
@@ -585,6 +586,12 @@ Configuration:
 
 See README.md for full documentation.
 EOF
+  exit 0
+fi
+
+# Handle --version / -V flag: show version and exit (accessible without root)
+if [[ "${1:-}" == "--version" || "${1:-}" == "-V" ]]; then
+  echo "${SCRIPT_VERSION}"
   exit 0
 fi
 

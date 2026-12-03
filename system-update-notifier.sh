@@ -391,8 +391,9 @@ Usage: system-update-notifier.sh [OPTIONS]
 Updates the Proxmox host system via apt and sends a Telegram notification.
 
 Options:
-  --update     Update all scripts from GitHub to the latest release, then upgrade.
-  --help, -h   Show this help message and exit.
+  --update       Update all scripts from GitHub to the latest release, then upgrade.
+  --help, -h     Show this help message and exit.
+  --version, -V  Show script version and exit.
 
 Description:
   Updates the Proxmox host system via apt and sends a detailed Telegram
@@ -405,6 +406,12 @@ Configuration:
 
 See README.md for full documentation.
 EOF
+  exit 0
+fi
+
+# Handle --version / -V flag: show version and exit (accessible without root)
+if [[ "${1:-}" == "--version" || "${1:-}" == "-V" ]]; then
+  echo "${SCRIPT_VERSION}"
   exit 0
 fi
 
