@@ -31,7 +31,7 @@
 
 set -Eeuo pipefail
 
-SCRIPT_VERSION="v0.27.13"
+SCRIPT_VERSION="v0.27.14"
 
 # --- LOGGING ---
 LOG_STDOUT="${LOG_STDOUT:-yes}" # Set to "no" to disable console output (useful for cron)
@@ -136,7 +136,7 @@ trap cleanup EXIT
 # owning container and delimited by section headers/footers, keeping parallel
 # output attributable (like Docker Build's "#N" prefixes).
 USE_COLOR="no"
-if [[ -t 2 ]]; then USE_COLOR="yes"; fi
+if [[ -t 2 && -z "${NO_COLOR:-}" ]]; then USE_COLOR="yes"; fi
 SECTION_COLORS=("1;36" "1;33" "1;32" "1;35" "1;34" "1;31")
 CT_PREFIX=""
 CT_COLOR=""
