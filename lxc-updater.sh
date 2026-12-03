@@ -25,7 +25,7 @@
 
 set -Eeuo pipefail
 
-SCRIPT_VERSION="v0.27.13"
+SCRIPT_VERSION="v0.28.0"
 
 # --- LOGGING ---
 LOG_STDOUT="${LOG_STDOUT:-yes}" # Set to "no" to disable console output (useful for cron)
@@ -189,6 +189,9 @@ AUTO_UPDATE="no" # Set to "yes" to enable automatic script updates from GitHub.
 # WARNING: Enabling auto-update on a compromised repository is dangerous.
 # Use --update flag to manually update when needed.
 
+# Dry-run mode (simulation only, no changes applied)
+DRY_RUN="no" # Set to "yes" to run in simulation mode (reports what would be done without making changes)
+
 secure_source() {
   local conf_file="$1"
   if [[ ! -f "$conf_file" ]]; then return 0; fi
@@ -304,6 +307,7 @@ CLEAN_TMP_7_DAYS="${CLEAN_TMP_7_DAYS:-yes}"
 CT_OPERATION_TIMEOUT="${CT_OPERATION_TIMEOUT:-300}"
 CT_APP_UPDATE_TIMEOUT="${CT_APP_UPDATE_TIMEOUT:-600}"
 AUTO_UPDATE="${AUTO_UPDATE:-no}"
+DRY_RUN="${DRY_RUN:-no}"
 
 # Debug logging config
 DEBUG_LOG="${DEBUG_LOG:-no}"
@@ -622,6 +626,69 @@ update_lxc() {
 
   log INFO "ℹ️ Processing LXC $ctid ($ctname)..."
 
+  if [[ "${DRY_RUN}" == "yes" ]]; then
+    # Dry-run: simulate what would be done without making changes
+    log INFO "🔍 DRY-RUN: Would check for app update scripts and package updates"
+    
+    # Check for app update candidates (read-only)
+    local candidates_str="${UPDATE_CANDIDATES[*]}"
+    local env_script
+    read -r -d '' env_script << EOF || true
+APP_CMD=""
+PKG_MGR=""
+HAS_NETBIRD="no"
+
+set -f
+for c in $candidates_str; do
+  if command -v "\$c" >/dev/null 2>&1 || [ -x "\$c" ]; then
+    APP_CMD="\$c"
+    break
+  fi
+done
+set +f
+
+if command -v apt-get >/dev/null 2>&1; then PKG_MGR="apt-get"
+elif command -v apk >/dev/null 2>&1; then PKG_MGR="apk"
+elif command -v dnf >/dev/null 2>&1; then PKG_MGR="dnf"
+elif command -v yum >/dev/null 2>&1; then PKG_MGR="yum"
+fi
+
+if command -v netbird >/dev/null 2>&1; then HAS_NETBIRD="yes"; fi
+
+echo "APP_CMD=\$APP_CMD"
+echo "PKG_MGR=\$PKG_MGR"
+echo "HAS_NETBIRD=\$HAS_NETBIRD"
+EOF
+
+    local app_cmd="" pkg_mgr="" has_netbird=""
+    while IFS='=' read -r key val; do
+      val="${val%$'\r'}"
+      case "$key" in
+        APP_CMD) app_cmd="$val" ;;
+        PKG_MGR) pkg_mgr="$val" ;;
+        HAS_NETBIRD) has_netbird="$val" ;;
+      esac
+    done < <(run_in_ct "$ctid" "$env_script" 2>/dev/null || true)
+
+    local dry_run_msg="🔍 DRY-RUN: Would"
+    if [[ -n "$app_cmd" ]]; then
+      dry_run_msg+=" run app update via $app_cmd"
+    fi
+    if [[ -n "$pkg_mgr" ]]; then
+      if [[ -n "$app_cmd" ]]; then dry_run_msg+=" and"; fi
+      dry_run_msg+=" run $pkg_mgr package updates"
+    fi
+    if [[ "$has_netbird" == "yes" ]]; then
+      dry_run_msg+="; check NetBird status"
+    fi
+    if [[ -z "$app_cmd" && -z "$pkg_mgr" ]]; then
+      dry_run_msg="🔍 DRY-RUN: No update method available (skipped)"
+    fi
+    log INFO "$dry_run_msg"
+    echo "• $ctid ($ctname): 🔍 DRY-RUN: Simulation complete"
+    return 0
+  fi
+
   # Batched Environment Detection
   # Prevents severe O(N) latency caused by repeatedly spawning Proxmox CLI ('pct exec')
   local candidates_str="${UPDATE_CANDIDATES[*]}"
@@ -856,6 +923,11 @@ main() {
 
   if [[ "${1:-}" != "--update" ]]; then
     auto_update "$@"
+  fi
+
+  # Handle --dry-run flag
+  if [[ "${DRY_RUN}" == "yes" ]]; then
+    log INFO "🔍 DRY-RUN MODE: Simulation only - no changes will be applied"
   fi
 
   local ok_count=0
@@ -1119,6 +1191,7 @@ Full LXC auto-updater with Telegram (and optional Gotify) notifications.
 
 Options:
   --update       Update all scripts from GitHub to the latest release, then run.
+  --dry-run      Run in simulation mode (reports what would be done without making changes).
   --help, -h     Show this help message and exit.
   --version, -V  Show script version and exit.
 
@@ -1148,13 +1221,18 @@ fi
 # through and silently start a full update run.
 for _arg in "$@"; do
   case "$_arg" in
-    --update) ;;
+    --update|--dry-run) ;;
     *)
       printf '❌ Unknown option: %s\nℹ️ Try %s --help for usage.\n' "$_arg" "${0##*/}" >&2
       exit 2
       ;;
   esac
 done
+
+# Handle --dry-run flag
+if [[ "${1:-}" == "--dry-run" ]]; then
+  DRY_RUN="yes"
+fi
 
 # Handle --update flag: update scripts from GitHub, then continue with the main purpose
 if [[ "${1:-}" == "--update" ]]; then

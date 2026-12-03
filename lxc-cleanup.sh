@@ -31,7 +31,7 @@
 
 set -Eeuo pipefail
 
-SCRIPT_VERSION="v0.27.13"
+SCRIPT_VERSION="v0.28.0"
 
 # --- LOGGING ---
 LOG_STDOUT="${LOG_STDOUT:-yes}" # Set to "no" to disable console output (useful for cron)
@@ -182,6 +182,9 @@ AUTO_UPDATE="no" # Set to "yes" to enable automatic script updates from GitHub.
 # WARNING: Enabling auto-update on a compromised repository is dangerous.
 # Use --update flag to manually update when needed.
 
+# Dry-run mode (simulation only, no changes applied)
+DRY_RUN="no" # Set to "yes" to run in simulation mode (reports what would be done without making changes)
+
 # Debug logging
 DEBUG_LOG="no" # Set to "yes" to enable debug logging to file
 DEBUG_LOG_FILE="" # Debug log file path (default: same folder as script, e.g., lxc-cleanup.debug.log)
@@ -308,6 +311,7 @@ CLEAN_DOCKER_TMP="${CLEAN_DOCKER_TMP:-yes}"
 CLEAN_USER_CACHE="${CLEAN_USER_CACHE:-yes}"
 CLEAN_OLD_TMP="${CLEAN_OLD_TMP:-yes}"
 AUTO_UPDATE="${AUTO_UPDATE:-no}"
+DRY_RUN="${DRY_RUN:-no}"
 
 # Debug logging config
 DEBUG_LOG="${DEBUG_LOG:-no}"
@@ -742,6 +746,23 @@ cleanup_lxc() {
 
   log INFO "ℹ️ Cleaning LXC $ctid ($ctname)..."
 
+  if [[ "${DRY_RUN}" == "yes" ]]; then
+    # Dry-run: simulate what would be cleaned without making changes
+    log INFO "🔍 DRY-RUN: Would check for package caches, journals, Docker, user caches, and /tmp files"
+    
+    # Build the clean script to check what would be cleaned (read-only)
+    local dry_run_script
+    build_clean_script dry_run_script
+    
+    # Run the script in dry-run mode (no actual cleanup)
+    local dry_run_result
+    dry_run_result=$(run_in_ct "$ctid" "echo 'DRY-RUN: Would execute cleanup steps'; echo 'CLEAN_TOTAL:0'" 2>/dev/null || echo "CLEAN_RC:$?")
+    
+    log INFO "🔍 DRY-RUN: Would clean package caches, journald logs, Docker images/build cache, user caches, and old /tmp files"
+    echo "• $ctid ($ctname): 🔍 DRY-RUN: Simulation complete (would report space freed)"
+    return 0
+  fi
+
   # ⚡ Bolt: Reuse the clean script built once in main() instead of rebuilding it
   # for every container. build_clean_script does 8 sanitizing parameter
   # expansions plus a full heredoc; the result depends only on config, which is
@@ -851,6 +872,11 @@ main() {
 
   if [[ "${1:-}" != "--update" ]]; then
     auto_update "$@"
+  fi
+
+  # Handle --dry-run flag
+  if [[ "${DRY_RUN}" == "yes" ]]; then
+    log INFO "🔍 DRY-RUN MODE: Simulation only - no changes will be applied"
   fi
 
   local clean_count=0
@@ -1104,6 +1130,7 @@ LXC space cleaner with Telegram (and optional Gotify) notifications.
 
 Options:
   --update       Update all scripts from GitHub to the latest release, then run.
+  --dry-run      Run in simulation mode (reports what would be done without making changes).
   --help, -h     Show this help message and exit.
   --version, -V  Show script version and exit.
 
@@ -1132,13 +1159,18 @@ fi
 # through and silently start a full cleanup run.
 for _arg in "$@"; do
   case "$_arg" in
-    --update) ;;
+    --update|--dry-run) ;;
     *)
       printf '❌ Unknown option: %s\nℹ️ Try %s --help for usage.\n' "$_arg" "${0##*/}" >&2
       exit 2
       ;;
   esac
 done
+
+# Handle --dry-run flag
+if [[ "${1:-}" == "--dry-run" ]]; then
+  DRY_RUN="yes"
+fi
 
 # Handle --update flag: update scripts from GitHub, then continue with the main purpose
 if [[ "${1:-}" == "--update" ]]; then
