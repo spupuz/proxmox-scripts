@@ -2,7 +2,7 @@
 # System Update Notifier
 # Updates the host system via apt and sends a Telegram notification.
 
-SCRIPT_VERSION="v0.27.13"
+SCRIPT_VERSION="v0.27.14"
 
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
@@ -44,7 +44,7 @@ restore_terminal() {
   if [[ -n "${SAVED_STTY}" ]]; then
     stty "${SAVED_STTY}" 2>/dev/null || true
   fi
-  if [[ -t 2 ]]; then
+  if [[ -t 2 && -z "${NO_COLOR:-}" ]]; then
     # Reset attributes and show the cursor.
     # NOTE: deliberately no "\033[?1049l" here — issuing the "leave alternate
     # screen" sequence when the terminal is NOT in one can relocate the cursor
