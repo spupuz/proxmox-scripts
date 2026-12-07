@@ -1149,7 +1149,7 @@ main() {
   if [[ "${fail_count}" -gt 0 ]]; then
     report+="❌ Failed: ${fail_count}"$'\n'
   else
-    report+="✅ Failed: ${fail_count}"$'\n'
+    report+="✅ No failures: ${fail_count}"$'\n'
   fi
   if (( total_processed > 0 )); then
     report+="📦 Total Containers Processed: ${total_processed}"$'\n'
@@ -1175,7 +1175,7 @@ main() {
   if [[ "${fail_count}" -gt 0 ]]; then
     log ERROR "❌ Failed: ${fail_count}"
   else
-    log INFO "✅ Failed: ${fail_count}"
+    log INFO "✅ No failures: ${fail_count}"
   fi
   if (( total_processed > 0 )); then
     log INFO "📦 Total Containers Processed: ${total_processed}"

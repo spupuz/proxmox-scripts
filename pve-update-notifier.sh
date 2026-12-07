@@ -841,12 +841,12 @@ if $IS_PVE_HOST; then
   if [[ "${warn_count}" -gt 0 ]]; then
     REPORT+="⚠️ Updates available: ${warn_count}"$'\n'
   else
-    REPORT+="✅ Updates available: 0"$'\n'
+    REPORT+="✅ No updates: ${warn_count}"$'\n'
   fi
   if [[ "${fail_count}" -gt 0 ]]; then
     REPORT+="❌ Failed: ${fail_count}"$'\n'
   else
-    REPORT+="✅ Failed: 0"$'\n'
+    REPORT+="✅ No failures: ${fail_count}"$'\n'
   fi
   if (( total_processed > 0 )); then
     REPORT+="📦 Total Containers Processed: ${total_processed}"$'\n'
@@ -872,12 +872,12 @@ if $IS_PVE_HOST; then
   if [[ "${warn_count}" -gt 0 ]]; then
     log WARN "⚠️ Updates available: ${warn_count}"
   else
-    log INFO "✅ Updates available: 0"
+    log INFO "✅ No updates: ${warn_count}"
   fi
   if [[ "${fail_count}" -gt 0 ]]; then
     log ERROR "❌ Failed: ${fail_count}"
   else
-    log INFO "✅ Failed: 0"
+    log INFO "✅ No failures: ${fail_count}"
   fi
   if (( total_processed > 0 )); then
     log INFO "📦 Total Containers Processed: ${total_processed}"
