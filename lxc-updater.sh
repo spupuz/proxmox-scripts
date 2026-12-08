@@ -599,6 +599,59 @@ is_excluded() {
   return 1
 }
 
+# --- HELPER FUNCTIONS (Optimization) ---
+
+# ⚡ Bolt: Build the in-container environment detection script once, up front,
+# and let every update_lxc() reuse it via ENV_SCRIPT. The content is identical
+# for all containers (depends only on config), so rebuilding it per container
+# (8 sanitizing expansions + a heredoc each time) is pure overhead.
+# A single-threaded host running one container is unaffected; N containers now
+# pay for one build instead of N.
+build_env_script() {
+  local outvar="${1:-}"
+  local candidates_str="${UPDATE_CANDIDATES[*]}"
+
+  # 🛡️ Sentinel Security Fix: Sanitize variable before interpolating into unquoted heredoc executed via pct exec
+  local safe_clean_tmp="${CLEAN_TMP_7_DAYS//[^a-zA-Z0-9_-]/}"
+
+  read -r -d '' script << EOF || true
+# ⚡ Bolt: Batch /tmp cleanup into initial environment check to prevent spawning an extra pct process
+if [ "${safe_clean_tmp}" = "yes" ]; then
+  [ -d /tmp ] && find /tmp -mindepth 1 -mtime +7 -delete 2>/dev/null || true
+fi
+
+APP_CMD=""
+PKG_MGR=""
+HAS_NETBIRD="no"
+
+set -f
+for c in ${candidates_str}; do
+  if command -v "\$c" >/dev/null 2>&1 || [ -x "\$c" ]; then
+    APP_CMD="\$c"
+    break
+  fi
+done
+set +f
+
+if command -v apt-get >/dev/null 2>&1; then PKG_MGR="apt-get"
+elif command -v apk >/dev/null 2>&1; then PKG_MGR="apk"
+elif command -v dnf >/dev/null 2>&1; then PKG_MGR="dnf"
+elif command -v yum >/dev/null 2>&1; then PKG_MGR="yum"
+fi
+
+if command -v netbird >/dev/null 2>&1; then HAS_NETBIRD="yes"; fi
+
+echo "APP_CMD=\$APP_CMD"
+echo "PKG_MGR=\$PKG_MGR"
+echo "HAS_NETBIRD=\$HAS_NETBIRD"
+EOF
+  if [[ -n "$outvar" ]]; then
+    printf -v "$outvar" "%s" "$script"
+  else
+    echo "$script"
+  fi
+}
+
 # --- UPDATE LOGIC ---
 
 check_host_updates() {
@@ -636,35 +689,11 @@ update_lxc() {
     # Dry-run: simulate what would be done without making changes
     log INFO "🔍 DRY-RUN: Would check for app update scripts and package updates"
     
-    # Check for app update candidates (read-only)
-    local candidates_str="${UPDATE_CANDIDATES[*]}"
-    local env_script
-    read -r -d '' env_script << EOF || true
-APP_CMD=""
-PKG_MGR=""
-HAS_NETBIRD="no"
-
-set -f
-for c in $candidates_str; do
-  if command -v "\$c" >/dev/null 2>&1 || [ -x "\$c" ]; then
-    APP_CMD="\$c"
-    break
-  fi
-done
-set +f
-
-if command -v apt-get >/dev/null 2>&1; then PKG_MGR="apt-get"
-elif command -v apk >/dev/null 2>&1; then PKG_MGR="apk"
-elif command -v dnf >/dev/null 2>&1; then PKG_MGR="dnf"
-elif command -v yum >/dev/null 2>&1; then PKG_MGR="yum"
-fi
-
-if command -v netbird >/dev/null 2>&1; then HAS_NETBIRD="yes"; fi
-
-echo "APP_CMD=\$APP_CMD"
-echo "PKG_MGR=\$PKG_MGR"
-echo "HAS_NETBIRD=\$HAS_NETBIRD"
-EOF
+    # Use the pre-built environment script
+    local env_script="${ENV_SCRIPT:-}"
+    if [[ -z "$env_script" ]]; then
+      build_env_script env_script
+    fi
 
     local app_cmd="" pkg_mgr="" has_netbird=""
     while IFS='=' read -r key val; do
@@ -697,44 +726,16 @@ EOF
 
   # Batched Environment Detection
   # Prevents severe O(N) latency caused by repeatedly spawning Proxmox CLI ('pct exec')
-  local candidates_str="${UPDATE_CANDIDATES[*]}"
-
-  # 🛡️ Sentinel Security Fix: Sanitize variable before interpolating into unquoted heredoc executed via pct exec
-  local safe_clean_tmp="${CLEAN_TMP_7_DAYS//[^a-zA-Z0-9_-]/}"
-
-  # ⚡ Bolt: Replaced $(cat << EOF) with pure Bash read to prevent spawning 2 unnecessary processes per container
-  local env_script
-  read -r -d '' env_script << EOF || true
-# ⚡ Bolt: Batch /tmp cleanup into initial environment check to prevent spawning an extra pct process
-if [ "${safe_clean_tmp}" = "yes" ]; then
-  [ -d /tmp ] && find /tmp -mindepth 1 -mtime +7 -delete 2>/dev/null || true
-fi
-
-APP_CMD=""
-PKG_MGR=""
-HAS_NETBIRD="no"
-
-set -f
-for c in $candidates_str; do
-  if command -v "\$c" >/dev/null 2>&1 || [ -x "\$c" ]; then
-    APP_CMD="\$c"
-    break
+  # ⚡ Bolt: Reuse the env script built once in main() instead of rebuilding it
+  # for every container. build_env_script does 8 sanitizing parameter
+  # expansions plus a full heredoc; the result depends only on config, which is
+  # fixed for the whole run. ENV_SCRIPT is always set by main() before any
+  # container is dispatched; the local fallback keeps this function correct when
+  # called on its own (e.g. from tests).
+  local env_script="${ENV_SCRIPT:-}"
+  if [[ -z "$env_script" ]]; then
+    build_env_script env_script
   fi
-done
-set +f
-
-if command -v apt-get >/dev/null 2>&1; then PKG_MGR="apt-get"
-elif command -v apk >/dev/null 2>&1; then PKG_MGR="apk"
-elif command -v dnf >/dev/null 2>&1; then PKG_MGR="dnf"
-elif command -v yum >/dev/null 2>&1; then PKG_MGR="yum"
-fi
-
-if command -v netbird >/dev/null 2>&1; then HAS_NETBIRD="yes"; fi
-
-echo "APP_CMD=\$APP_CMD"
-echo "PKG_MGR=\$PKG_MGR"
-echo "HAS_NETBIRD=\$HAS_NETBIRD"
-EOF
 
   # ⚡ Bolt: Replace subshells/grep/cut with Bash built-ins
   # Impact: Prevents spawning 6 external processes per container by using pure bash parsing (100x faster execution).
@@ -984,6 +985,15 @@ main() {
   done < <(pct list)
 
   log DEBUG "Detected ${#lxc_list[@]} running containers: ${lxc_list[*]:-none}"
+
+  # ⚡ Bolt: Build the in-container environment detection script once, up front,
+  # and let every update_lxc() reuse it via ENV_SCRIPT. The content is identical
+  # for all containers (depends only on config), so rebuilding it per container
+  # (8 sanitizing expansions + a heredoc each time) is pure overhead.
+  # A single-threaded host running one container is unaffected; N containers now
+  # pay for one build instead of N.
+  local ENV_SCRIPT=""
+  build_env_script ENV_SCRIPT
 
   if [[ ${#lxc_list[@]} -eq 0 ]]; then
     log INFO "⏩ No running containers found."
