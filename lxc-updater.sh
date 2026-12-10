@@ -657,11 +657,15 @@ EOF
 check_host_updates() {
    # Optimize connection timeout to avoid hanging if host repositories are down
    apt-get update -o Acquire::http::Timeout=10 -o Acquire::ftp::Timeout=10 -o Acquire::Retries=1 > /dev/null 2>&1 || return 1
-   # ⚡ Bolt: Replace grep | cut pipeline with pure awk regex match
-   # Impact: Avoids spawning an extra grep process per check while maintaining compiled speed
-   # ⚡ Bolt: Disable locking during simulation to prevent filesystem locking overhead
-   # ⚡ Bolt: Stream awk output directly to avoid double subshell process substitution overhead
-   apt-get -s -o Debug::NoLocking=true upgrade | awk '/^[0-9]+ upgraded/ {print $1; found=1} END {if (!found) print "0"}'
+   # ⚡ Bolt: Replace awk with pure bash regex to avoid spawning an external process
+   # Impact: Eliminates awk process fork per host update check
+   local output
+   output=$(apt-get -s -o Debug::NoLocking=true upgrade 2>/dev/null) || return 1
+   if [[ "$output" =~ ^.*$'\n'([0-9]+)[[:space:]]+upgraded ]]; then
+     echo "${BASH_REMATCH[1]}"
+   else
+     echo "0"
+   fi
  }
 
 update_lxc() {
