@@ -7,7 +7,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail=0
 
-for src in lxc-cleanup.sh lxc-updater.sh; do
+for src in lxc-cleanup.sh lxc-updater.sh pve-update-notifier.sh system-update-notifier.sh; do
     # --dry-run must appear in help text
     if ! grep -q '\-\-dry-run' "$SCRIPT_DIR/$src"; then
         echo "❌ $src: missing --dry-run in help text"
@@ -17,7 +17,7 @@ for src in lxc-cleanup.sh lxc-updater.sh; do
     fi
 
     # DRY_RUN variable must be defined and default to "no"
-    if ! grep -q '^DRY_RUN="no"' "$SCRIPT_DIR/$src"; then
+    if ! grep -q 'DRY_RUN="no"\|DRY_RUN="${DRY_RUN:-no}"' "$SCRIPT_DIR/$src"; then
         echo "❌ $src: missing DRY_RUN default"
         fail=1
     else

@@ -188,6 +188,9 @@ HOSTNAME="${HOSTNAME//\`/\\\`}"
 
 AUTO_UPDATE="${AUTO_UPDATE:-no}" # Set to "yes" to enable automatic script updates from GitHub
 
+# Dry-run mode (simulation only, no changes applied)
+DRY_RUN="${DRY_RUN:-no}" # Set to "yes" to run in simulation mode (reports what would be done without making changes)
+
 # Normalize EXCLUDED_CTIDS: accept space/comma-separated values in any element,
 # strip non-numeric tokens, and keep only positive integer CTIDs (deduplicated).
 if [[ ${#EXCLUDED_CTIDS[@]} -gt 0 ]]; then
@@ -571,6 +574,7 @@ Proxmox host & LXC update notifier (check-only, no upgrades installed).
 
 Options:
   --update       Update all scripts from GitHub to the latest release, then run.
+  --dry-run      Run in simulation mode (reports what would be done without making changes).
   --help, -h     Show this help message and exit.
   --version, -V  Show script version and exit.
 
@@ -599,13 +603,23 @@ fi
 # through and silently start a full update check and notification.
 for _arg in "$@"; do
   case "$_arg" in
-    --update) ;;
+    --update|--dry-run) ;;
     *)
       printf '❌ Unknown option: %s\nℹ️ Try %s --help for usage.\n' "$_arg" "${0##*/}" >&2
       exit 2
       ;;
   esac
 done
+
+# Handle --dry-run flag
+if [[ "${1:-}" == "--dry-run" ]]; then
+  DRY_RUN="yes"
+fi
+
+# Handle --dry-run flag
+if [[ "${DRY_RUN}" == "yes" ]]; then
+  log INFO "🔍 DRY-RUN MODE: Simulation only - no changes will be applied"
+fi
 
 # --- PRE-FLIGHT CHECKS ---
 if [[ $EUID -ne 0 ]]; then
@@ -632,8 +646,13 @@ fi
 
 log INFO "ℹ️ Starting update check for $HOSTNAME..."
 
-# Initialize the report message with clear line breaks
-REPORT="*🔔 Update Report: $HOSTNAME*"$'\n\n'
+# Handle --dry-run flag: for a check-only script, dry-run just means we report what would be checked
+if [[ "${DRY_RUN}" == "yes" ]]; then
+  log INFO "🔍 DRY-RUN MODE: Simulation only - reporting what would be checked"
+  REPORT="*🔔 Update Report (DRY-RUN): $HOSTNAME*"$'\n\n'
+else
+  REPORT="*🔔 Update Report: $HOSTNAME*"$'\n\n'
+fi
 
 # 1. CHECK PROXMOX HOST
 log INFO "ℹ️ Checking Proxmox Host..."
