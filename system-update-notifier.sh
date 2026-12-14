@@ -158,6 +158,9 @@ HOSTNAME="${HOSTNAME//\`/\\\`}"
 
 AUTO_UPDATE="${AUTO_UPDATE:-no}" # Set to "yes" to enable automatic script updates from GitHub
 
+# Dry-run mode (simulation only, no changes applied)
+DRY_RUN="${DRY_RUN:-no}" # Set to "yes" to run in simulation mode (reports what would be done without making changes)
+
 # --- GOTIFY VARIABLES (overrides config file) ---
 GOTIFY_SERVER="${GOTIFY_SERVER:-}"
 GOTIFY_TOKEN="${GOTIFY_TOKEN:-}"
@@ -399,6 +402,7 @@ Updates the Proxmox host system via apt and sends a Telegram notification.
 
 Options:
   --update       Update all scripts from GitHub to the latest release, then upgrade.
+  --dry-run      Run in simulation mode (reports what would be done without making changes).
   --help, -h     Show this help message and exit.
   --version, -V  Show script version and exit.
 
@@ -426,13 +430,23 @@ fi
 # never fall through and silently start a full host upgrade.
 for _arg in "$@"; do
   case "$_arg" in
-    --update) ;;
+    --update|--dry-run) ;;
     *)
       printf '❌ Unknown option: %s\nℹ️ Try %s --help for usage.\n' "$_arg" "${0##*/}" >&2
       exit 2
       ;;
   esac
 done
+
+# Handle --dry-run flag
+if [[ "${1:-}" == "--dry-run" ]]; then
+  DRY_RUN="yes"
+fi
+
+# Handle --dry-run flag
+if [[ "${DRY_RUN}" == "yes" ]]; then
+  log INFO "🔍 DRY-RUN MODE: Simulation only - no changes will be applied"
+fi
 
 # --- PRE-FLIGHT CHECKS ---
 if [[ $EUID -ne 0 ]]; then log ERROR "❌ Error: Must run as root (Try using 'sudo')"; exit 1; fi
@@ -477,6 +491,16 @@ printf -v FORMATTED_LIST "    ✓ %s\n" "${arr[@]}"
 FORMATTED_LIST="${FORMATTED_LIST%$'\n'}"
 
 log INFO "ℹ️ Found $PACKAGE_COUNT packages to upgrade:"$'\n'"$FORMATTED_LIST"
+
+# Handle --dry-run flag: report what would be upgraded without installing
+if [[ "${DRY_RUN}" == "yes" ]]; then
+  REPORT="*🔔 System Update Report (DRY-RUN): $HOSTNAME*"$'\n\n'
+  REPORT+="📦 *Total packages that would be upgraded: $PACKAGE_COUNT*"$'\n'
+  REPORT+="${FORMATTED_LIST}"$'\n'
+  log INFO "ℹ️ Sending dry-run notification..."
+  send_notification "$REPORT"
+  exit 0
+fi
 
 log INFO "ℹ️ Installing system updates..."
 apt_log=$(mktemp "/tmp/apt-upgrade.XXXXXX") || { log ERROR "❌ Failed to create temporary log file (Check /tmp permissions or disk space)"; exit 1; }
