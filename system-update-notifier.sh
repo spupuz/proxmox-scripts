@@ -2,7 +2,7 @@
 # System Update Notifier
 # Updates the host system via apt and sends a Telegram notification.
 
-SCRIPT_VERSION="v0.28.2"
+SCRIPT_VERSION="v0.29.0"
 
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
@@ -443,7 +443,6 @@ if [[ "${1:-}" == "--dry-run" ]]; then
   DRY_RUN="yes"
 fi
 
-# Handle --dry-run flag
 if [[ "${DRY_RUN}" == "yes" ]]; then
   log INFO "🔍 DRY-RUN MODE: Simulation only - no changes will be applied"
 fi
