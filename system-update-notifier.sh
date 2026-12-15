@@ -463,10 +463,14 @@ apt-get update -o Acquire::http::Timeout=10 -o Acquire::ftp::Timeout=10 -o Acqui
 done; true; }
 
 log INFO "ℹ️ Checking for available upgrades (analyzing candidates)..."
-# ⚡ Bolt: Replace grep | awk pipeline with pure awk regex match
-# Impact: Avoids spawning an extra grep process per check while maintaining compiled speed
+# ⚡ Bolt: Replace awk with pure Bash regex to avoid spawning an external process
+# Impact: Eliminates awk process fork per upgrade check
 # ⚡ Bolt: Disable locking during simulation to prevent filesystem locking overhead
-UPGRADE_LIST=$(apt-get -s -o Debug::NoLocking=true dist-upgrade 2>/dev/null | awk '/^Inst / {print $2}')
+UPGRADE_LIST=$(apt-get -s -o Debug::NoLocking=true dist-upgrade 2>/dev/null | while IFS= read -r line; do
+  if [[ "$line" =~ ^Inst[[:space:]]+([^[:space:]]+) ]]; then
+    echo "${BASH_REMATCH[1]}"
+  fi
+done)
 if [[ -z "$UPGRADE_LIST" ]]; then
   REPORT="*✅ $HOSTNAME*: System already up‑to‑date"$'\n\n'
   REPORT+="📦 *Total packages upgraded: 0*"
