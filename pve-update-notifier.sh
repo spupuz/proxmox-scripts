@@ -415,7 +415,8 @@ Run \`bash ${script_name} --update\` to install."
     tmp_file=$(mktemp "/tmp/${name}.XXXXXX") || { log ERROR "❌ Failed to create temporary file (Check /tmp permissions or disk space)"; continue; }
     CLEANUP_PATHS+=("$tmp_file") # 🛡️ Sentinel Security Fix: Register tmp_file for cleanup to prevent resource exhaustion
 
-    if curl --proto '=https' --tlsv1.2 -sL --connect-timeout 5 --max-time 30 \
+    # 🛡️ Sentinel: allow only HTTPS redirects during update download (prevents protocol downgrade)
+    if curl --proto '=https' --tlsv1.2 --proto-redir '=https' -sL --connect-timeout 5 --max-time 30 --max-redirs 5 \
       -o "$tmp_file" "$repo_base/$name"; then
 
       IFS= read -r first_line < "$tmp_file" || true

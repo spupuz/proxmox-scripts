@@ -525,7 +525,8 @@ Run \`bash ${script_name} --update\` to install."
     CLEANUP_PATHS+=("$tmp_file") # 🛡️ Sentinel Security Fix: Register tmp_file for cleanup to prevent resource exhaustion
 
     local http_code
-    http_code=$(curl --proto '=https' --tlsv1.2 -sL --connect-timeout 5 --max-time 30 \
+    # 🛡️ Sentinel: allow only HTTPS redirects during update download (prevents protocol downgrade)
+    http_code=$(curl --proto '=https' --tlsv1.2 --proto-redir '=https' -sL --connect-timeout 5 --max-time 30 --max-redirs 5 \
       -o "$tmp_file" -w "%{http_code}" "$repo_base/$name")
 
     if [[ "$http_code" == "200" ]]; then
