@@ -759,13 +759,7 @@ cleanup_lxc() {
     # Dry-run: simulate what would be cleaned without making changes
     log INFO "🔍 DRY-RUN: Would check for package caches, journals, Docker, user caches, and /tmp files"
     
-    # Build the clean script to check what would be cleaned (read-only)
-    local dry_run_script
-    build_clean_script dry_run_script
-    
-    # Run the script in dry-run mode (no actual cleanup)
-    local dry_run_result
-    dry_run_result=$(run_in_ct "$ctid" "echo 'DRY-RUN: Would execute cleanup steps'; echo 'CLEAN_TOTAL:0'" 2>/dev/null || echo "CLEAN_RC:$?")
+    # Dry-run is read-only: no in-container execution required
     
     log INFO "🔍 DRY-RUN: Would clean package caches, journald logs, Docker images/build cache, user caches, and old /tmp files"
     echo "• $ctid ($ctname): 🔍 DRY-RUN: Simulation complete (would report space freed)"
