@@ -622,10 +622,6 @@ if [[ "${1:-}" == "--dry-run" ]]; then
   DRY_RUN="yes"
 fi
 
-if [[ "${DRY_RUN}" == "yes" ]]; then
-  log INFO "🔍 DRY-RUN MODE: Simulation only - no changes will be applied"
-fi
-
 # --- PRE-FLIGHT CHECKS ---
 if [[ $EUID -ne 0 ]]; then
     log ERROR "❌ Error: This script must be run as root (Try using 'sudo')."
