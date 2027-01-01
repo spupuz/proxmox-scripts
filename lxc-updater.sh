@@ -378,6 +378,16 @@ send_gotify() {
     local message="$1"
     [[ -z "${GOTIFY_SERVER}" || -z "${GOTIFY_TOKEN}" ]] && { log INFO "⏩ Gotify config missing, skipping notification. Please set GOTIFY_SERVER and GOTIFY_TOKEN in config.conf or /etc/pve-gotify.conf"; return 0; }
 
+    # 🛡️ Sentinel Security Fix: Validate GOTIFY_SERVER scheme (http/https only).
+    # Without this, a misconfigured or malicious value (e.g. file:// or ftp://)
+    # is passed to curl unrestricted — the --proto '=https' guard below only
+    # applies to https:// values — allowing the X-Gotify-Key token to leak to a
+    # non-HTTP target or local files to be read into $RESPONSE.
+    if [[ ! "$GOTIFY_SERVER" =~ ^https?:// ]]; then
+        log ERROR "❌ SECURITY CRITICAL: GOTIFY_SERVER must start with http:// or https:// (got: $GOTIFY_SERVER). Refusing to send notification."
+        return 1
+    fi
+
     local url="${GOTIFY_SERVER}/message"
 
     # 🛡️ Sentinel Security Fix: Refuse HTTP redirects (--max-redirs 0).
