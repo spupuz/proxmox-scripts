@@ -700,17 +700,17 @@ if [ "${safe_clean_journal}" = "yes" ] && command -v journalctl >/dev/null 2>&1;
 fi
 
 # 3. DOCKER (dangling images, build cache)
-if [ "${safe_clean_docker}" = "yes" ] && [ "${HAS_DOCKER}" = 1 ]; then
+if [ "${safe_clean_docker}" = "yes" ] && [ "\${HAS_DOCKER}" = 1 ]; then
   step DOCKER 'docker image prune -f >/dev/null 2>&1; docker builder prune -f >/dev/null 2>&1'
 fi
 
 # 3b. DOCKER VOLUMES (orphaned volumes) - ⚠️ opt-in, can delete volumes you want to keep
-if [ "${safe_clean_docker_volume}" = "yes" ] && [ "${HAS_DOCKER}" = 1 ]; then
+if [ "${safe_clean_docker_volume}" = "yes" ] && [ "\${HAS_DOCKER}" = 1 ]; then
   step DOCKER_VOLUMES 'docker volume prune -f >/dev/null 2>&1'
 fi
 
 # 4. DOCKER CONTAINERS /tmp (old files in writable layers)
-if [ "${safe_clean_docker_tmp}" = "yes" ] && [ "${HAS_DOCKER}" = 1 ]; then
+if [ "${safe_clean_docker_tmp}" = "yes" ] && [ "\${HAS_DOCKER}" = 1 ]; then
   step DOCKER_TMP 'for dc in \$(docker ps -q 2>/dev/null); do [ -n "\$dc" ] || continue; docker exec "\$dc" sh -c "[ -d /tmp ] && find /tmp -mindepth 1 -mtime +7 -delete 2>/dev/null || true" >/dev/null 2>&1 || true; done'
 fi
 
